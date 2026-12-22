@@ -1,0 +1,2404 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Txintxarri Txaranga · Presupuestos</title>
+
+    <!-- Tipografías limpias y redondeadas (Inter para UI/PDF, Fredoka para el sello del logotipo) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS para diseño responsive y utilidades modernas -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Librería jsPDF para generar y descargar el PDF vectorial A4 desde el navegador -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+
+    <script>
+        // Configuración personalizada de Tailwind con la paleta de Txintxarri Txaranga
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                        badge: ['Fredoka', 'Inter', 'sans-serif']
+                    },
+                    colors: {
+                        tx: {
+                            blue: '#008CC2',
+                            dark: '#006E99',
+                            light: '#E6F5FB',
+                            gold: '#DDD42B',
+                            navy: '#164463',
+                            desk: '#E8EFF5',
+                            docTitle: '#2E70B8',
+                            docBand: '#A6C4F0',
+                            docBox: '#CFE2F3',
+                            docBorder: '#7D8FA3'
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        /* =========================================================
+           ESTILOS GLOBALES Y DE HOJA A4 EDITABLE
+           ========================================================= */
+        :root {
+            --tx-blue: #008CC2;
+            --tx-navy: #0F172A;
+            --doc-title: #2E70B8;
+            --doc-band: #A6C4F0;
+            --doc-box: #CFE2F3;
+            --doc-box-border: #7D8FA3;
+        }
+
+        html, body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #F4F7FA;
+            color: #0F172A;
+            -webkit-font-smoothing: antialiased;
+            overflow-x: hidden;
+        }
+
+        /* Fondo sutil decorativo para la vista de inicio */
+        .home-backdrop {
+            background-color: #F4F7FA;
+            background-image:
+                radial-gradient(at 15% 15%, rgba(10, 147, 200, 0.10) 0px, transparent 50%),
+                radial-gradient(at 85% 80%, rgba(222, 199, 35, 0.11) 0px, transparent 48%),
+                radial-gradient(at 50% 0%, rgba(18, 56, 80, 0.04) 0px, transparent 40%);
+        }
+
+        /* Tarjeta de menú con micro-interacción fluida */
+        .menu-card {
+            transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+        }
+        .menu-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 40px -15px rgba(10, 147, 200, 0.22), 0 8px 18px -10px rgba(15, 23, 42, 0.08);
+            border-color: rgba(10, 147, 200, 0.45);
+        }
+        .menu-card:active {
+            transform: translateY(-1px);
+        }
+
+        /* Hoja A4 de presupuesto dentro del editor */
+        .a4-sheet {
+            width: 100%;
+            max-width: 794px; /* 210mm exactos a 96dpi */
+            background: #FFFFFF;
+            box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.05);
+            border-radius: 6px;
+            color: #111827;
+        }
+
+        @media (min-width: 820px) {
+            .a4-sheet {
+                min-height: 1120px; /* Proporción cercana a A4 (297mm) */
+                padding: 44px 48px 48px 48px;
+            }
+        }
+
+        /* Estilo visual sutil para campos editables sobre la hoja */
+        .doc-input,
+        .doc-textarea {
+            background: rgba(255, 255, 255, 0.55);
+            border: 1px dashed rgba(46, 112, 184, 0.38);
+            border-radius: 4px;
+            transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+            color: #111827;
+            font-family: inherit;
+        }
+
+        .doc-input:hover,
+        .doc-textarea:hover {
+            background: rgba(255, 255, 255, 0.85);
+            border-color: rgba(46, 112, 184, 0.65);
+        }
+
+        .doc-input:focus,
+        .doc-textarea:focus {
+            outline: none;
+            background: #FFFFFF;
+            border-style: solid;
+            border-color: #2E70B8;
+            box-shadow: 0 0 0 3px rgba(46, 112, 184, 0.15);
+        }
+
+        .doc-input::placeholder,
+        .doc-textarea::placeholder {
+            color: #64748B;
+            font-style: italic;
+            font-weight: 400;
+        }
+
+        /* Campos fijos de la asociación (bloqueados por defecto) */
+        .fixed-field[readonly] {
+            background: transparent;
+            border-color: transparent;
+            cursor: default;
+            padding-left: 0;
+            padding-right: 0;
+            box-shadow: none !important;
+        }
+
+        .fixed-field:not([readonly]) {
+            background: rgba(222, 199, 35, 0.16);
+            border: 1px dashed #B59F10;
+            border-radius: 4px;
+            padding-left: 6px;
+            padding-right: 6px;
+        }
+
+        /* Oculta los selectores nativos numéricos */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        /* Tabla de metadatos superior derecha (Fecha / Nº Presupuesto) */
+        .meta-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0 4px;
+        }
+        .meta-table th,
+        .meta-table td {
+            background-color: #A6C4F0;
+            color: #111827;
+            padding: 6px 10px;
+            vertical-align: middle;
+        }
+
+        /* Tabla principal de partidas: usamos border-collapse: separate para evitar el fallo
+           de Chromium/Safari donde desaparece el fondo de thead al exportar a PDF */
+        .quote-table {
+            border-collapse: separate;
+            border-spacing: 0;
+            width: 100%;
+            table-layout: fixed;
+        }
+        .quote-table th,
+        .quote-table td {
+            border: none;
+            vertical-align: middle;
+        }
+        .quote-table thead,
+        .quote-table thead tr {
+            background-color: #A6C4F0;
+        }
+        .quote-table thead th {
+            background-color: #A6C4F0;
+            color: #111827;
+            font-weight: 700;
+            font-size: 13px;
+            padding: 9px 12px;
+            /* Borde del mismo color para eliminar líneas blancas finas entre celdas en PDF */
+            border-top: 0.5px solid #A6C4F0;
+            border-bottom: 0.5px solid #A6C4F0;
+        }
+        .quote-table tbody td {
+            padding: 8px 10px;
+            font-size: 13.5px;
+        }
+        .quote-table tfoot,
+        .quote-table tfoot tr {
+            background-color: #A6C4F0;
+        }
+        .quote-table tfoot td {
+            background-color: #A6C4F0;
+            color: #111827;
+            padding: 9px 12px;
+            font-size: 13.5px;
+            font-weight: 700;
+            border-top: 0.5px solid #A6C4F0;
+            border-bottom: 0.5px solid #A6C4F0;
+        }
+
+        /* Vista estática usada para impresión nativa (793px ≈ 210mm A4 a 96dpi) */
+        .pdf-export-sheet {
+            width: 793px;
+            min-height: 1100px;
+            background: #FFFFFF;
+            padding: 44px 48px 46px 48px;
+            box-sizing: border-box;
+            display: block; /* block en lugar de flex para evitar recorte de thead al imprimir */
+            color: #111827;
+            font-family: 'Inter', system-ui, sans-serif;
+            position: relative;
+        }
+        .pdf-export-sheet * {
+            box-sizing: border-box;
+        }
+
+        /* Animación suave de vistas */
+        .view-enter {
+            animation: fadeSlideIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        @keyframes fadeSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Animación del toast de notificación */
+        .toast-enter {
+            animation: toastUp 0.25s ease-out both;
+        }
+        @keyframes toastUp {
+            from {
+                opacity: 0;
+                transform: translateY(14px) scale(0.97);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        /* Botón eliminar fila discreto en escritorio y cómodo en táctil */
+        .row-delete-btn {
+            opacity: 0.45;
+            transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+        }
+        tr:hover .row-delete-btn,
+        .row-delete-btn:focus {
+            opacity: 1;
+        }
+
+        /* =========================================================
+           AJUSTES BLINDADOS PARA IMPRESIÓN NATIVA / GUARDAR COMO PDF
+           ========================================================= */
+        @page {
+            size: A4 portrait;
+            margin: 12mm 13mm;
+        }
+        @media print {
+            html, body {
+                width: 100% !important;
+                max-width: 100% !important;
+                min-height: 0 !important;
+                height: auto !important;
+                display: block !important;
+                overflow: visible !important;
+                overflow-x: visible !important;
+                overflow-y: visible !important;
+                background: #FFFFFF !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .view-enter {
+                animation: none !important;
+                opacity: 1 !important;
+                transform: none !important;
+            }
+            #view-home {
+                display: none !important;
+            }
+            #view-budget {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                min-height: 0 !important;
+                height: auto !important;
+                background: #FFFFFF !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                overflow: visible !important;
+            }
+            .interactive-sheet-wrapper {
+                display: none !important;
+            }
+            .print-only-sheet {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                min-height: 0 !important;
+                height: auto !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+                overflow: visible !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .print-only-sheet * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .print-only-sheet .pdf-export-sheet {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                min-height: 0 !important;
+                height: auto !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                overflow: visible !important;
+                background: #FFFFFF !important;
+            }
+
+            /* Garantía absoluta de visibilidad y fondo azul en todas las bandas y cabecera de tabla */
+            .print-band {
+                background-color: #A6C4F0 !important;
+                color: #111827 !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .print-meta-table {
+                border-collapse: separate !important;
+                border-spacing: 0 4px !important;
+                width: 100% !important;
+            }
+            .print-meta-table th,
+            .print-meta-table td {
+                background-color: #A6C4F0 !important;
+                color: #111827 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .print-quote-table {
+                display: table !important;
+                width: 100% !important;
+                table-layout: fixed !important;
+                border-collapse: separate !important;
+                border-spacing: 0 !important;
+                overflow: visible !important;
+            }
+            .print-quote-table thead {
+                display: table-header-group !important;
+                visibility: visible !important;
+                opacity: 1 !important;
+                background-color: #A6C4F0 !important;
+            }
+            .print-quote-table thead tr {
+                display: table-row !important;
+                visibility: visible !important;
+                opacity: 1 !important;
+                background-color: #A6C4F0 !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            .print-quote-table thead th {
+                display: table-cell !important;
+                visibility: visible !important;
+                opacity: 1 !important;
+                background-color: #A6C4F0 !important;
+                color: #111827 !important;
+                border-top: 0.5px solid #A6C4F0 !important;
+                border-bottom: 0.5px solid #A6C4F0 !important;
+                border-left: 0.5px solid #A6C4F0 !important;
+                border-right: 0.5px solid #A6C4F0 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .print-quote-table tbody {
+                display: table-row-group !important;
+            }
+            .print-quote-table tbody tr {
+                display: table-row !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            /* table-row-group evita que Chromium duplique o pierda la fila TOTAL */
+            .print-quote-table tfoot {
+                display: table-row-group !important;
+                visibility: visible !important;
+                opacity: 1 !important;
+                background-color: #A6C4F0 !important;
+            }
+            .print-quote-table tfoot tr {
+                display: table-row !important;
+                background-color: #A6C4F0 !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            .print-quote-table tfoot td {
+                display: table-cell !important;
+                background-color: #A6C4F0 !important;
+                color: #111827 !important;
+                border-top: 0.5px solid #A6C4F0 !important;
+                border-bottom: 0.5px solid #A6C4F0 !important;
+                border-left: 0.5px solid #A6C4F0 !important;
+                border-right: 0.5px solid #A6C4F0 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            .print-iban-box {
+                background-color: #CFE2F3 !important;
+                border: 1px solid #7D8FA3 !important;
+                color: #111827 !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- =========================================================
+         VISTA 1: MENÚ DE INICIO (SOLO OPCIÓN "PRESUPUESTOS")
+         ========================================================= -->
+    <div id="view-home" class="home-backdrop min-h-screen flex flex-col view-enter">
+        <!-- Barra superior minimalista -->
+        <header class="w-full max-w-5xl mx-auto px-4 sm:px-8 pt-6 pb-2 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 shrink-0" data-logo-slot="small"></div>
+                <div>
+                    <span class="block text-sm sm:text-base font-bold text-slate-900 leading-tight">Txintxarri Txaranga</span>
+                    <span class="block text-xs text-slate-500">Musika Elkartea · Irún</span>
+                </div>
+            </div>
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-white/80 backdrop-blur px-3 py-1 text-xs font-medium text-slate-600 border border-slate-200 shadow-sm">
+                <span class="w-2 h-2 rounded-full bg-tx-blue"></span>
+                Panel de inicio
+            </span>
+        </header>
+
+        <!-- Contenido central del menú -->
+        <main class="flex-1 flex flex-col items-center justify-center px-4 sm:px-8 py-10">
+            <div class="w-full max-w-xl text-center">
+                <!-- Logotipo principal de la txaranga -->
+                <div class="mx-auto w-28 h-28 sm:w-32 sm:h-32 mb-6 drop-shadow-md" data-logo-slot="hero"></div>
+
+                <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 mb-3">
+                    Txintxarri Txaranga
+                </h1>
+                <p class="text-sm sm:text-base text-slate-600 max-w-md mx-auto mb-9 leading-relaxed">
+                    Menú principal de herramientas internas. Selecciona una opción para continuar.
+                </p>
+
+                <!-- Única opción disponible en el menú: Presupuestos -->
+                <div class="max-w-md mx-auto">
+                    <button
+                        type="button"
+                        id="btn-go-budgets"
+                        class="menu-card group w-full text-left bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 shadow-sm cursor-pointer focus:outline-none focus:ring-4 focus:ring-tx-blue/20"
+                    >
+                        <div class="flex items-start gap-4 sm:gap-5">
+                            <div class="w-14 h-14 shrink-0 rounded-2xl bg-tx-light border border-tx-blue/20 flex items-center justify-center text-tx-blue group-hover:bg-tx-blue group-hover:text-white transition-colors duration-200">
+                                <!-- Icono SVG documento / presupuesto -->
+                                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                </svg>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <h2 class="text-xl font-bold text-slate-900 group-hover:text-tx-dark transition-colors">
+                                        Presupuestos
+                                    </h2>
+                                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-slate-100 text-slate-500 group-hover:bg-tx-light group-hover:text-tx-blue transition-colors">
+                                        <svg class="w-4 h-4 transform group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                                        </svg>
+                                    </span>
+                                </div>
+                                <p class="text-sm text-slate-500 leading-snug">
+                                    Abre la plantilla oficial sin datos, rellénala manualmente con cálculo automático y descárgala en PDF.
+                                </p>
+                            </div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+        </main>
+
+        <!-- Pie de página discreto -->
+        <footer class="w-full py-5 px-4 text-center text-xs text-slate-400">
+            Txintxarri Txaranga Musika Elkartea · Plaza Antoine d'Abadie, nº1 · 20305 Irún
+        </footer>
+    </div>
+
+    <!-- =========================================================
+         VISTA 2: GENERADOR DE PRESUPUESTOS (PLANTILLA EDITABLE)
+         ========================================================= -->
+    <div id="view-budget" class="hidden min-h-screen bg-tx-desk flex flex-col">
+
+        <!-- Barra de herramientas superior fija (no se imprime) -->
+        <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+            <div class="max-w-5xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <!-- Navegación volver al inicio -->
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <button
+                        type="button"
+                        id="btn-back-home"
+                        class="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 text-sm font-medium transition cursor-pointer"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                        </svg>
+                        <span>Inicio</span>
+                    </button>
+                    <div class="hidden sm:flex items-center gap-2 pl-1 border-l border-slate-200">
+                        <div class="w-7 h-7 shrink-0" data-logo-slot="tiny"></div>
+                        <div class="leading-tight">
+                            <span class="block text-sm font-bold text-slate-900">Presupuestos</span>
+                            <span id="filename-preview" class="block text-[11px] text-slate-500">P2026-10.pdf</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Botones de acción -->
+                <div class="flex items-center flex-wrap gap-1.5 sm:gap-2">
+                    <button
+                        type="button"
+                        id="btn-logo-menu"
+                        title="Cargar, incrustar o restaurar el logotipo"
+                        class="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs sm:text-sm font-medium transition cursor-pointer"
+                    >
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                        <span class="hidden sm:inline">Logo</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        id="btn-toggle-org-edit"
+                        title="Desbloquear datos fijos de Txintxarri Txaranga o cuenta bancaria"
+                        class="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs sm:text-sm font-medium transition cursor-pointer"
+                    >
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                        </svg>
+                        <span class="hidden md:inline">Editar datos fijos</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        id="btn-clear-form"
+                        title="Vaciar todos los campos editables"
+                        class="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-white text-rose-600 hover:bg-rose-50 hover:border-rose-200 text-xs sm:text-sm font-medium transition cursor-pointer"
+                    >
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                        <span class="hidden sm:inline">Limpiar</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        id="btn-print"
+                        title="Imprimir o guardar como PDF desde el navegador"
+                        class="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium transition cursor-pointer"
+                    >
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                        </svg>
+                        <span class="hidden md:inline">Imprimir</span>
+                    </button>
+
+                    <!-- Botón principal de descarga PDF -->
+                    <button
+                        type="button"
+                        id="btn-download-pdf"
+                        class="inline-flex items-center gap-2 min-h-[40px] px-4 rounded-xl bg-tx-blue hover:bg-tx-dark active:scale-[0.98] text-white text-sm font-semibold shadow-sm shadow-tx-blue/30 transition cursor-pointer"
+                    >
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+                        </svg>
+                        <span>Descargar PDF</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Barra de ayuda rápida (solo editor) -->
+        <div class="no-print max-w-5xl w-full mx-auto px-3 sm:px-6 pt-4 pb-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <div class="flex items-center gap-2">
+                <span class="inline-block w-3 h-3 rounded-sm border border-dashed border-tx-docTitle bg-white"></span>
+                <span>Haz clic en los campos sombreados para rellenar el presupuesto. Los textos de guía no aparecerán en el PDF.</span>
+            </div>
+            <div id="org-edit-banner" class="hidden inline-flex items-center gap-1.5 rounded-full bg-amber-100 text-amber-800 px-3 py-1 font-medium">
+                <span>Modo edición de datos fijos activado</span>
+            </div>
+        </div>
+
+        <!-- Contenedor centrado de la hoja A4 interactiva -->
+        <main class="interactive-sheet-wrapper flex-1 w-full px-3 sm:px-6 py-4 sm:py-6 flex flex-col items-center">
+            <div class="a4-sheet p-5 sm:p-10 flex flex-col">
+
+                <!-- 1. Título centrado arriba del todo -->
+                <div class="text-center mb-6">
+                    <h2 class="text-lg sm:text-[21px] font-extrabold tracking-wide text-tx-docTitle uppercase">
+                        PRESUPUESTO - TXINTXARRI TXARANGA
+                    </h2>
+                </div>
+
+                <!-- 2. Fila superior: Logotipo a la izquierda + Tabla Fecha / Nº Presupuesto a la derecha -->
+                <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-5 mb-6">
+                    <div class="w-28 h-28 sm:w-[116px] sm:h-[116px] shrink-0" data-logo-slot="document"></div>
+
+                    <!-- Tabla de metadatos del presupuesto (Fecha manual + Nº Presupuesto automático editable) -->
+                    <div class="w-full sm:w-[292px] shrink-0">
+                        <table class="meta-table text-[13px]">
+                            <tbody>
+                                <tr>
+                                    <th class="font-bold text-left w-[48%]">
+                                        Fecha:
+                                    </th>
+                                    <td class="text-right">
+                                        <div class="flex items-center justify-end gap-1">
+                                            <button
+                                                type="button"
+                                                id="btn-fill-today"
+                                                title="Insertar la fecha de hoy"
+                                                class="shrink-0 px-1.5 py-0.5 rounded bg-white/80 hover:bg-white text-[10.5px] font-semibold text-slate-700 transition cursor-pointer"
+                                            >
+                                                Hoy
+                                            </button>
+                                            <input
+                                                type="text"
+                                                id="field-date"
+                                                class="doc-input w-[112px] px-2 py-0.5 text-right font-bold text-[13px]"
+                                                placeholder="DD/MM/AAAA"
+                                                autocomplete="off"
+                                            >
+                                        </div>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th class="font-bold text-left align-middle">
+                                        Nº Presupuesto:
+                                    </th>
+                                    <td class="text-right">
+                                        <div class="flex items-center justify-end gap-1">
+                                            <button
+                                                type="button"
+                                                id="btn-next-number"
+                                                title="Pasar al siguiente número automático"
+                                                aria-label="Siguiente número automático"
+                                                class="shrink-0 px-1.5 py-0.5 rounded bg-white/80 hover:bg-white text-tx-docTitle text-[10.5px] font-bold transition cursor-pointer"
+                                            >
+                                                +1
+                                            </button>
+                                            <input
+                                                type="text"
+                                                id="field-number"
+                                                class="doc-input w-[112px] px-2 py-0.5 text-right font-bold text-[13px] tabular-nums"
+                                                placeholder="2026-10"
+                                                autocomplete="off"
+                                                title="Número automático editable manualmente"
+                                            >
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div class="mt-1 flex items-center justify-between text-[10.5px] text-slate-400 leading-tight">
+                            <span id="auto-num-badge" class="font-semibold uppercase tracking-wide text-tx-dark">Automático</span>
+                            <span>Se autoincrementa tras descargar o limpiar</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. Banda azul completa con cabecera Txintxarri Txaranga (izquierda) y Cliente (derecha) -->
+                <div class="bg-tx-docBand px-2.5 py-1.5 grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-center mb-2.5">
+                    <div class="sm:col-span-7">
+                        <input
+                            type="text"
+                            id="org-name"
+                            readonly
+                            class="fixed-field font-bold text-[#111827] w-full text-[13.5px] py-0.5"
+                            value="Txintxarri Txaranga Musika Elkartea"
+                            aria-label="Nombre de la asociación"
+                        >
+                    </div>
+                    <div class="sm:col-span-5 flex items-center gap-1.5">
+                        <label for="client-name" class="font-bold text-[#111827] text-[13.5px] shrink-0">Cliente:</label>
+                        <input
+                            type="text"
+                            id="client-name"
+                            class="doc-input w-full px-2 py-0.5 text-[13.5px] font-bold"
+                            placeholder="Nombre del cliente"
+                            autocomplete="off"
+                        >
+                    </div>
+                </div>
+
+                <!-- 4. Detalles en dos columnas bajo la banda azul -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 sm:gap-4 px-1 mb-6 text-[13px] leading-snug text-[#111827]">
+                    <!-- Columna izquierda: Datos fijos de la asociación -->
+                    <div class="sm:col-span-7 space-y-0.5">
+                        <input type="text" id="org-address" readonly class="fixed-field w-full py-0.5" value="Plaza Antoine d'Abadie, nº1" aria-label="Dirección de la asociación">
+                        <input type="text" id="org-city" readonly class="fixed-field w-full py-0.5" value="20305 Irún" aria-label="Código postal y municipio">
+                        <div class="flex items-center gap-1.5">
+                            <span class="shrink-0">CIF:</span>
+                            <input type="text" id="org-cif" readonly class="fixed-field w-full py-0.5" value="G26706978" aria-label="CIF">
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="shrink-0">Teléfono:</span>
+                            <input type="text" id="org-phone" readonly class="fixed-field w-full py-0.5" value="688 78 58 77" aria-label="Teléfono">
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="shrink-0">Email:</span>
+                            <input type="email" id="org-email" readonly class="fixed-field w-full py-0.5" value="txintxarritxaranga@gmail.com" aria-label="Email">
+                        </div>
+                    </div>
+
+                    <!-- Columna derecha: Dirección del cliente -->
+                    <div class="sm:col-span-5 space-y-1">
+                        <input
+                            type="text"
+                            id="client-address"
+                            class="doc-input w-full px-2 py-0.5 text-[13px]"
+                            placeholder="Dirección / plaza"
+                            autocomplete="off"
+                        >
+                        <input
+                            type="text"
+                            id="client-city"
+                            class="doc-input w-full px-2 py-0.5 text-[13px]"
+                            placeholder="CP, localidad y provincia"
+                            autocomplete="off"
+                        >
+                    </div>
+                </div>
+
+                <!-- 5. Bloque Concepto: caja azul a la izquierda + texto en negrita a la derecha -->
+                <section class="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-4 mb-6">
+                    <div class="bg-tx-docBand px-4 py-1.5 text-[13px] font-bold text-[#111827] shrink-0 sm:min-w-[116px] text-center sm:text-left">
+                        Concepto:
+                    </div>
+                    <div class="flex-1">
+                        <textarea
+                            id="field-concept"
+                            rows="2"
+                            class="doc-textarea w-full px-2 py-1 text-[13.5px] font-bold leading-snug resize-y"
+                            placeholder="Actuación de txintxarri txaranga (día, lugar, horario...)"
+                        ></textarea>
+                    </div>
+                </section>
+
+                <!-- 6. Tabla de partidas (Cantidad | Descripción | Precio Unitario | Total) -->
+                <section class="mb-4">
+                    <div class="overflow-x-auto">
+                        <table class="quote-table min-w-[540px] sm:min-w-0">
+                            <thead>
+                                <tr>
+                                    <th class="w-[14%] text-center">Cantidad</th>
+                                    <th class="w-[46%] text-left">Descripción</th>
+                                    <th class="w-[20%] text-right">Precio Unitario</th>
+                                    <th class="w-[20%] text-right">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody id="items-tbody">
+                                <!-- Las filas se generan dinámicamente con JavaScript -->
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <td colspan="2"></td>
+                                    <td class="text-right font-bold tracking-wide">
+                                        TOTAL
+                                    </td>
+                                    <td id="grand-total-display" class="text-right font-bold tabular-nums">
+                                        <!-- Total calculado automáticamente -->
+                                    </td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+
+                    <!-- Botón para añadir más filas (no aparece en PDF) -->
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            id="btn-add-row"
+                            class="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg border border-dashed border-tx-docTitle/60 bg-tx-light/50 hover:bg-tx-light text-tx-dark text-xs sm:text-sm font-semibold transition cursor-pointer"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                            </svg>
+                            <span>Añadir línea</span>
+                        </button>
+                        <span class="text-[11px] text-slate-400">
+                            Los totales se calculan automáticamente al introducir cantidad y precio.
+                        </span>
+                    </div>
+                </section>
+
+                <!-- 7. Recuadro de Cuenta Corriente e IBAN -->
+                <section class="mt-8">
+                    <div class="w-full sm:w-[320px] bg-tx-docBox border border-tx-docBorder px-4 py-3.5 text-[#111827]">
+                        <p class="text-[13px] font-bold uppercase underline underline-offset-2 mb-2">
+                            CUENTA CORRIENTE
+                        </p>
+                        <div class="flex items-center gap-1.5 text-[13px]">
+                            <span class="shrink-0">IBAN:</span>
+                            <input
+                                type="text"
+                                id="org-iban"
+                                readonly
+                                class="fixed-field text-[13px] text-[#111827] tracking-normal w-full py-0.5"
+                                value="ES16 3035 0059 83 0590136943"
+                                aria-label="IBAN Cuenta Corriente"
+                            >
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+
+        <!-- Contenedor exclusivo para impresión nativa (@media print) -->
+        <div id="print-sheet-mount" class="print-only-sheet hidden"></div>
+    </div>
+
+    <!-- =========================================================
+         MODAL DE CONFIRMACIÓN (SIN USAR alert() NI confirm())
+         ========================================================= -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm no-print">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-100">
+            <h3 class="text-lg font-bold text-slate-900 mb-2">¿Iniciar un presupuesto nuevo?</h3>
+            <p class="text-sm text-slate-600 mb-5 leading-relaxed">
+                Se borrarán la fecha, el cliente, el concepto y las líneas introducidas. Se asignará automáticamente el siguiente número (<strong id="modal-next-number-preview" class="text-slate-900 tabular-nums">2026-10</strong>) y se conservarán los datos fijos de Txintxarri Txaranga y el IBAN.
+            </p>
+            <div class="flex items-center justify-end gap-2.5">
+                <button
+                    type="button"
+                    id="modal-cancel"
+                    class="min-h-[42px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 cursor-pointer transition"
+                >
+                    Cancelar
+                </button>
+                <button
+                    type="button"
+                    id="modal-confirm"
+                    class="min-h-[42px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-sm font-semibold text-white cursor-pointer transition"
+                >
+                    Sí, nuevo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para gestionar e incrustar el logotipo real -->
+    <div id="logo-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm no-print">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+            <div class="flex items-start justify-between gap-3 mb-4">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-900">Logotipo del presupuesto</h3>
+                    <p id="logo-status-text" class="text-xs text-slate-500 mt-0.5">Usando sello vectorial de respaldo</p>
+                </div>
+                <button
+                    type="button"
+                    id="logo-modal-close"
+                    aria-label="Cerrar ventana"
+                    class="w-9 h-9 inline-flex items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition cursor-pointer"
+                >
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="flex items-center gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200 mb-4">
+                <div id="logo-modal-preview" class="w-20 h-20 shrink-0 bg-white rounded-xl border border-slate-200 p-1.5 flex items-center justify-center overflow-hidden"></div>
+                <p class="text-xs text-slate-600 leading-relaxed">
+                    En <strong>Antigravity</strong> puedes poner tu imagen como <code class="px-1 py-0.5 rounded bg-slate-200/80 text-slate-800">logo.png</code> en la misma carpeta que <code class="px-1 py-0.5 rounded bg-slate-200/80 text-slate-800">index.html</code>, o subirla aquí para guardarla e incrustarla en el archivo.
+                </p>
+            </div>
+
+            <input type="file" id="logo-file-input" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden">
+
+            <div class="flex flex-col gap-2">
+                <button
+                    type="button"
+                    id="btn-upload-logo"
+                    class="w-full min-h-[42px] px-4 rounded-xl bg-tx-blue hover:bg-tx-dark text-sm font-semibold text-white transition cursor-pointer"
+                >
+                    Subir mi logo desde el ordenador
+                </button>
+                <button
+                    type="button"
+                    id="btn-export-html-logo"
+                    class="hidden w-full min-h-[40px] px-4 rounded-xl border border-tx-blue/40 bg-tx-light/60 hover:bg-tx-light text-sm font-semibold text-tx-dark transition cursor-pointer"
+                >
+                    Descargar index.html con el logo incrustado
+                </button>
+                <button
+                    type="button"
+                    id="btn-copy-logo-const"
+                    class="hidden w-full min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 transition cursor-pointer"
+                >
+                    Copiar código del logo para Antigravity
+                </button>
+                <button
+                    type="button"
+                    id="btn-reset-logo"
+                    class="hidden w-full min-h-[38px] px-4 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                >
+                    Quitar logo guardado en este navegador
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Contenedor de notificaciones Toast -->
+    <div id="toast-container" class="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none px-4 w-full max-w-sm items-center"></div>
+
+    <!-- =========================================================
+         LÓGICA DE LA APLICACIÓN
+         ========================================================= -->
+    <script>
+        /**
+         * Claves de almacenamiento local para recordar el contador anual
+         * y, opcionalmente, los datos fijos si el usuario los modifica.
+         */
+        const SEQUENCE_STORAGE_KEY = 'txintxarri_budget_seq_v1';
+        const ORG_STORAGE_KEY = 'txintxarri_org_data_v1';
+        const LOGO_STORAGE_KEY = 'txintxarri_logo_data_v1';
+
+        /**
+         * Si colocas tu imagen original llamada "logo.png" en la misma carpeta
+         * que index.html (por ejemplo, dentro de Antigravity), se cargará sola.
+         */
+        const LOGO_FILE_PATH = './logo.png';
+
+        /**
+         * Para dejar el logotipo incrustado en un único archivo HTML, pega tu
+         * cadena 'data:image/png;base64,...' completa entre las comillas de abajo
+         * o súbela desde el botón "Logo" de la barra superior.
+         */
+        const ORIGINAL_LOGO_DATA_URL = '';
+
+        /**
+         * Estado en memoria de la aplicación.
+         */
+        const AppState = {
+            currentView: 'home',
+            orgEditMode: false,
+            cachedLogoPngDataUrl: null,
+            localLogoAvailable: false,
+            originalDocTitle: document.title,
+            items: [
+                { id: createRowId(), qty: '', description: '', unitPrice: '' }
+            ]
+        };
+
+        /* =========================================================
+           UTILIDADES DE SEGURIDAD, FORMATO Y CONTADOR
+           ========================================================= */
+
+        /** Escapa caracteres HTML especiales antes de inyectar texto en la vista de impresión. */
+        function escapeHtml(text) {
+            return String(text || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        /** Genera un identificador único corto para cada fila de la tabla. */
+        function createRowId() {
+            return 'row-' + Math.random().toString(36).slice(2, 9);
+        }
+
+        /**
+         * Parsea un número en formato español (1.250,50) o internacional (1250.50).
+         * Devuelve NaN si la cadena está vacía o no es un número válido.
+         */
+        function parseLocaleNumber(raw) {
+            let clean = String(raw || '').trim().replace(/€/g, '').replace(/\s+/g, '');
+            if (!clean) return NaN;
+
+            const hasComma = clean.includes(',');
+            const hasDot = clean.includes('.');
+
+            if (hasComma && hasDot) {
+                if (clean.lastIndexOf(',') > clean.lastIndexOf('.')) {
+                    // Formato europeo: 1.234,56
+                    clean = clean.replace(/\./g, '').replace(',', '.');
+                } else {
+                    // Formato inglés: 1,234.56
+                    clean = clean.replace(/,/g, '');
+                }
+            } else if (hasComma) {
+                clean = clean.replace(',', '.');
+            } else if (hasDot) {
+                const dots = clean.match(/\./g) || [];
+                if (dots.length > 1) {
+                    clean = clean.replace(/\./g, '');
+                }
+            }
+
+            const num = parseFloat(clean);
+            return Number.isFinite(num) ? num : NaN;
+        }
+
+        /**
+         * Formatea un importe numérico en estilo español con separador de miles
+         * consistente en todos los navegadores (ejemplo: 1500 -> "1.500,00 €").
+         */
+        function formatEuro(amount) {
+            if (!Number.isFinite(amount)) return '';
+            const isNegative = amount < 0;
+            const absFixed = Math.abs(amount).toFixed(2);
+            const parts = absFixed.split('.');
+            const intWithDots = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+            return `${isNegative ? '-' : ''}${intWithDots},${parts[1]} €`;
+        }
+
+        /** Devuelve la fecha de hoy en formato DD/MM/AAAA. */
+        function getTodayFormatted() {
+            const now = new Date();
+            const d = String(now.getDate()).padStart(2, '0');
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const y = now.getFullYear();
+            return `${d}/${m}/${y}`;
+        }
+
+        /**
+         * Lee el estado del contador anual desde localStorage de forma segura.
+         * Al partir del documento base P2026-09.pdf, en 2026 inicia en 2026-10.
+         */
+        function loadSequenceState() {
+            const currentYear = new Date().getFullYear();
+            const defaultStart = currentYear === 2026 ? 10 : 1;
+
+            try {
+                const raw = localStorage.getItem(SEQUENCE_STORAGE_KEY);
+                if (!raw) {
+                    return { year: currentYear, nextNum: defaultStart };
+                }
+                const parsed = JSON.parse(raw);
+                if (!parsed || typeof parsed.year !== 'number' || typeof parsed.nextNum !== 'number') {
+                    return { year: currentYear, nextNum: defaultStart };
+                }
+                if (parsed.year !== currentYear) {
+                    return { year: currentYear, nextNum: 1 };
+                }
+                return { year: parsed.year, nextNum: Math.max(1, Math.floor(parsed.nextNum)) };
+            } catch (_) {
+                return { year: currentYear, nextNum: defaultStart };
+            }
+        }
+
+        function saveSequenceState(state) {
+            try {
+                localStorage.setItem(SEQUENCE_STORAGE_KEY, JSON.stringify(state));
+            } catch (_) {
+                // Sin almacenamiento persistente disponible
+            }
+        }
+
+        function formatBudgetNumber(year, num) {
+            return `${year}-${String(num).padStart(2, '0')}`;
+        }
+
+        function parseBudgetNumber(str) {
+            const match = String(str || '').trim().match(/^(\d{4})-(\d+)$/);
+            if (!match) return null;
+            return {
+                year: parseInt(match[1], 10),
+                num: parseInt(match[2], 10)
+            };
+        }
+
+        function applyNextBudgetNumber(advanceStorage = false) {
+            const seq = loadSequenceState();
+            const currentNum = advanceStorage ? seq.nextNum + 1 : seq.nextNum;
+            const formatted = formatBudgetNumber(seq.year, currentNum);
+
+            if (advanceStorage) {
+                saveSequenceState({ year: seq.year, nextNum: currentNum });
+            }
+
+            const input = document.getElementById('field-number');
+            if (input) input.value = formatted;
+            updateAutoBadge(true);
+            updateFilenamePreview();
+            return formatted;
+        }
+
+        function commitCurrentNumberAsUsed() {
+            const inputVal = document.getElementById('field-number')?.value.trim() || '';
+            const parsed = parseBudgetNumber(inputVal);
+            const seq = loadSequenceState();
+
+            if (parsed && parsed.year === seq.year && parsed.num >= seq.nextNum) {
+                saveSequenceState({ year: seq.year, nextNum: parsed.num + 1 });
+            }
+        }
+
+        function getNextNumberAfterClear() {
+            const inputVal = document.getElementById('field-number')?.value.trim() || '';
+            const parsed = parseBudgetNumber(inputVal);
+            const seq = loadSequenceState();
+
+            if (parsed && parsed.year === seq.year && parsed.num >= seq.nextNum) {
+                return formatBudgetNumber(seq.year, parsed.num + 1);
+            }
+            return formatBudgetNumber(seq.year, seq.nextNum);
+        }
+
+        function updateAutoBadge(isAuto) {
+            const badge = document.getElementById('auto-num-badge');
+            if (!badge) return;
+            if (isAuto) {
+                badge.textContent = 'Automático';
+                badge.className = 'font-semibold uppercase tracking-wide text-tx-dark';
+            } else {
+                badge.textContent = 'Manual';
+                badge.className = 'font-semibold uppercase tracking-wide text-amber-600';
+            }
+        }
+
+        function getCleanFilenameBase() {
+            const raw = (document.getElementById('field-number')?.value || 'sin-numero').trim();
+            const safe = raw.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+            return `P${safe || 'presupuesto'}`;
+        }
+
+        function updateFilenamePreview() {
+            const el = document.getElementById('filename-preview');
+            if (el) el.textContent = `${getCleanFilenameBase()}.pdf`;
+        }
+
+        /* =========================================================
+           LOGOTIPO (ORIGINAL PNG O SELLO SVG VECTORIAL DE RESPALDO)
+           ========================================================= */
+
+        /** Genera el SVG vectorial de respaldo fiel a la paleta de Txintxarri Txaranga. */
+        function getFallbackLogoSvgString() {
+            return `
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="100%" height="100%" role="img" aria-label="Logotipo Txintxarri Txaranga">
+                    <defs>
+                        <linearGradient id="txBadgeBg" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stop-color="#009BD6"/>
+                            <stop offset="100%" stop-color="#006E99"/>
+                        </linearGradient>
+                    </defs>
+                    <circle cx="100" cy="100" r="94" fill="url(#txBadgeBg)" stroke="#164463" stroke-width="5"/>
+                    <circle cx="100" cy="100" r="82" fill="none" stroke="#DDD42B" stroke-width="4"/>
+                    <circle cx="100" cy="100" r="74" fill="#FFFFFF"/>
+                    <!-- Trompeta / corneta estilizada -->
+                    <g transform="translate(100, 82)">
+                        <path d="M-42 6 L-12 6 L22 -14 L26 24 L-12 8 L-42 8 Z" fill="#DDD42B" stroke="#164463" stroke-width="3.2" stroke-linejoin="round"/>
+                        <ellipse cx="24" cy="5" rx="6" ry="18" fill="#008CC2" stroke="#164463" stroke-width="3"/>
+                        <rect x="-24" y="-7" width="6" height="13" rx="2" fill="#164463"/>
+                        <rect x="-15" y="-9" width="6" height="15" rx="2" fill="#164463"/>
+                        <rect x="-6" y="-7" width="6" height="13" rx="2" fill="#164463"/>
+                        <path d="M-46 2 L-40 2 L-40 12 L-46 12 Z" fill="#164463"/>
+                    </g>
+                    <!-- Notas musicales decorativas -->
+                    <g fill="#008CC2">
+                        <circle cx="62" cy="54" r="5"/>
+                        <rect x="65" y="34" width="3.5" height="20" rx="1.5"/>
+                        <path d="M65 34 L79 30 L79 36 L65 40 Z"/>
+                        <circle cx="136" cy="48" r="4.5" fill="#DDD42B" stroke="#164463" stroke-width="1.5"/>
+                        <rect x="139" y="31" width="3" height="17" fill="#164463"/>
+                    </g>
+                    <!-- Texto del sello -->
+                    <text x="100" y="128" text-anchor="middle" font-family="Fredoka, Inter, Arial, sans-serif" font-weight="700" font-size="22" fill="#164463" letter-spacing="0.5">TXINTXARRI</text>
+                    <text x="100" y="148" text-anchor="middle" font-family="Fredoka, Inter, Arial, sans-serif" font-weight="700" font-size="14" fill="#008CC2" letter-spacing="2">TXARANGA</text>
+                </svg>
+            `.trim();
+        }
+
+        /** Devuelve el logo incrustado en código o guardado en localStorage, o null si no existe. */
+        function getEmbeddedOrSavedLogo() {
+            if (ORIGINAL_LOGO_DATA_URL && ORIGINAL_LOGO_DATA_URL.trim()) {
+                return ORIGINAL_LOGO_DATA_URL.trim();
+            }
+            try {
+                const saved = localStorage.getItem(LOGO_STORAGE_KEY);
+                if (saved && saved.startsWith('data:image/')) {
+                    return saved;
+                }
+            } catch (_) {
+                // Almacenamiento local no disponible
+            }
+            return null;
+        }
+
+        /** Devuelve la fuente activa para <img> (data URL o ./logo.png), o null para usar SVG. */
+        function getActiveLogoImgSrc() {
+            const embedded = getEmbeddedOrSavedLogo();
+            if (embedded) return embedded;
+            if (AppState.localLogoAvailable) return LOGO_FILE_PATH;
+            return null;
+        }
+
+        /** Actualiza todos los huecos del logotipo y la vista previa del modal. */
+        function renderLogoIntoSlots() {
+            const slots = document.querySelectorAll('[data-logo-slot]');
+            const activeSrc = getActiveLogoImgSrc();
+
+            slots.forEach(slot => {
+                if (activeSrc) {
+                    slot.innerHTML = `<img src="${escapeHtml(activeSrc)}" alt="Txintxarri Txaranga" style="width:100%;height:100%;object-fit:contain;display:block;">`;
+                    const img = slot.querySelector('img');
+                    img?.addEventListener('error', () => {
+                        if (activeSrc === LOGO_FILE_PATH) {
+                            AppState.localLogoAvailable = false;
+                        }
+                        slot.innerHTML = getFallbackLogoSvgString();
+                    }, { once: true });
+                } else {
+                    slot.innerHTML = getFallbackLogoSvgString();
+                }
+            });
+
+            updateLogoModalUI();
+        }
+
+        /** Comprueba si existe ./logo.png junto a index.html cuando no hay data URL guardado. */
+        function probeLocalLogoFile() {
+            if (getEmbeddedOrSavedLogo()) return;
+
+            const probe = new Image();
+            probe.onload = () => {
+                AppState.localLogoAvailable = true;
+                // Intenta cachearlo como data URL PNG si el servidor permite lectura de canvas
+                try {
+                    const canvas = document.createElement('canvas');
+                    const w = probe.naturalWidth || 360;
+                    const h = probe.naturalHeight || 360;
+                    const scale = Math.min(1, 600 / Math.max(w, h));
+                    canvas.width = Math.max(1, Math.round(w * scale));
+                    canvas.height = Math.max(1, Math.round(h * scale));
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(probe, 0, 0, canvas.width, canvas.height);
+                    AppState.cachedLogoPngDataUrl = canvas.toDataURL('image/png');
+                } catch (_) {
+                    // En file:// el canvas puede estar bloqueado; <img> y print sí funcionarán
+                }
+                renderLogoIntoSlots();
+            };
+            probe.onerror = () => {
+                AppState.localLogoAvailable = false;
+            };
+            probe.src = LOGO_FILE_PATH;
+        }
+
+        /** Convierte un Image o data URL a PNG (o mantiene PNG/JPEG pequeño) para compatibilidad total con jsPDF. */
+        function rasterizeDataUrlToPng(dataUrl, maxDim = 600) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        const rawW = img.naturalWidth || 512;
+                        const rawH = img.naturalHeight || 512;
+                        const scale = Math.min(1, maxDim / Math.max(rawW, rawH));
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.max(1, Math.round(rawW * scale));
+                        canvas.height = Math.max(1, Math.round(rawH * scale));
+                        const ctx = canvas.getContext('2d');
+                        ctx.clearRect(0, 0, canvas.width, canvas.height);
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/png'));
+                    } catch (err) {
+                        reject(err);
+                    }
+                };
+                img.onerror = reject;
+                img.src = dataUrl;
+            });
+        }
+
+        /**
+         * Devuelve un data URL PNG o JPEG del logotipo para incrustarlo en jsPDF.
+         */
+        async function getLogoPngDataUrl() {
+            const embedded = getEmbeddedOrSavedLogo();
+            if (embedded) {
+                if (embedded.startsWith('data:image/png') || embedded.startsWith('data:image/jpeg')) {
+                    return embedded;
+                }
+                try {
+                    return await rasterizeDataUrlToPng(embedded, 600);
+                } catch (_) {
+                    return null;
+                }
+            }
+
+            if (AppState.cachedLogoPngDataUrl) {
+                return AppState.cachedLogoPngDataUrl;
+            }
+
+            if (AppState.localLogoAvailable) {
+                try {
+                    const response = await fetch(LOGO_FILE_PATH);
+                    if (response.ok) {
+                        const blob = await response.blob();
+                        const dataUrl = await new Promise((resolve, reject) => {
+                            const reader = new FileReader();
+                            reader.onload = () => resolve(String(reader.result || ''));
+                            reader.onerror = reject;
+                            reader.readAsDataURL(blob);
+                        });
+                        const finalUrl = (dataUrl.startsWith('data:image/png') || dataUrl.startsWith('data:image/jpeg'))
+                            ? dataUrl
+                            : await rasterizeDataUrlToPng(dataUrl, 600);
+                        AppState.cachedLogoPngDataUrl = finalUrl;
+                        return finalUrl;
+                    }
+                } catch (_) {
+                    showToast('Para incrustar logo.png en el PDF directo sin servidor, súbelo desde "Logo" o usa Imprimir.', 'warning');
+                }
+            }
+
+            try {
+                const svgText = getFallbackLogoSvgString();
+                const svgBlob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+                const url = URL.createObjectURL(svgBlob);
+                try {
+                    const pngUrl = await rasterizeDataUrlToPng(url, 360);
+                    AppState.cachedLogoPngDataUrl = pngUrl;
+                    return pngUrl;
+                } finally {
+                    URL.revokeObjectURL(url);
+                }
+            } catch (_) {
+                return null;
+            }
+        }
+
+        /** Copia texto al portapapeles usando execCommand para máxima compatibilidad en iframes. */
+        function copyTextToClipboard(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            let ok = false;
+            try {
+                ok = document.execCommand('copy');
+            } catch (_) {
+                ok = false;
+            }
+            document.body.removeChild(ta);
+            return ok;
+        }
+
+        function updateLogoModalUI() {
+            const preview = document.getElementById('logo-modal-preview');
+            const status = document.getElementById('logo-status-text');
+            const btnExport = document.getElementById('btn-export-html-logo');
+            const btnCopy = document.getElementById('btn-copy-logo-const');
+            const btnReset = document.getElementById('btn-reset-logo');
+
+            const embedded = getEmbeddedOrSavedLogo();
+            const hasSavedInStorage = Boolean((() => {
+                try { return localStorage.getItem(LOGO_STORAGE_KEY); } catch (_) { return null; }
+            })());
+            const activeSrc = getActiveLogoImgSrc();
+
+            if (preview) {
+                preview.innerHTML = activeSrc
+                    ? `<img src="${escapeHtml(activeSrc)}" alt="Vista previa" style="width:100%;height:100%;object-fit:contain;display:block;">`
+                    : getFallbackLogoSvgString();
+            }
+
+            if (status) {
+                if (ORIGINAL_LOGO_DATA_URL && ORIGINAL_LOGO_DATA_URL.trim()) {
+                    status.textContent = 'Logo original incrustado en index.html';
+                } else if (hasSavedInStorage) {
+                    status.textContent = 'Logo cargado y guardado en este navegador';
+                } else if (AppState.localLogoAvailable) {
+                    status.textContent = 'Cargado automáticamente desde ./logo.png';
+                } else {
+                    status.textContent = 'Usando sello vectorial de respaldo';
+                }
+            }
+
+            btnExport?.classList.toggle('hidden', !embedded);
+            btnCopy?.classList.toggle('hidden', !embedded);
+            btnReset?.classList.toggle('hidden', !hasSavedInStorage);
+        }
+
+        function openLogoModal() {
+            updateLogoModalUI();
+            const modal = document.getElementById('logo-modal');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+        }
+
+        function closeLogoModal() {
+            const modal = document.getElementById('logo-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        async function handleLogoFileUpload(file) {
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                showToast('Selecciona un archivo de imagen válido (PNG, JPG, WEBP o SVG).', 'error');
+                return;
+            }
+
+            try {
+                const rawDataUrl = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(String(reader.result || ''));
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+
+                const keepOriginal = (file.type === 'image/png' || file.type === 'image/jpeg') && file.size <= 500 * 1024;
+                const finalDataUrl = keepOriginal ? rawDataUrl : await rasterizeDataUrlToPng(rawDataUrl, 600);
+
+                localStorage.setItem(LOGO_STORAGE_KEY, finalDataUrl);
+                AppState.cachedLogoPngDataUrl = finalDataUrl;
+                renderLogoIntoSlots();
+                showToast('Logo cargado y guardado correctamente.', 'success');
+            } catch (err) {
+                console.error('Error al cargar logo:', err);
+                showToast('No se pudo guardar la imagen (puede ser demasiado grande).', 'error');
+            }
+        }
+
+        function resetCustomLogo() {
+            try {
+                localStorage.removeItem(LOGO_STORAGE_KEY);
+            } catch (_) {
+                // Ignorar si no hay acceso a localStorage
+            }
+            AppState.cachedLogoPngDataUrl = null;
+            AppState.localLogoAvailable = false;
+            renderLogoIntoSlots();
+            probeLocalLogoFile();
+            showToast('Logo guardado eliminado.', 'info');
+        }
+
+        function copyLogoConstLine() {
+            const dataUrl = getEmbeddedOrSavedLogo();
+            if (!dataUrl) {
+                showToast('Primero sube tu logotipo.', 'warning');
+                return;
+            }
+            const line = `const ORIGINAL_LOGO_DATA_URL = '${dataUrl}';`;
+            if (copyTextToClipboard(line)) {
+                showToast('Código del logo copiado. Pégalo en ORIGINAL_LOGO_DATA_URL.', 'success');
+            } else {
+                showToast('No se pudo copiar automáticamente al portapapeles.', 'error');
+            }
+        }
+
+        async function exportHtmlWithLogo() {
+            const dataUrl = getEmbeddedOrSavedLogo();
+            if (!dataUrl) {
+                showToast('Primero sube tu logotipo.', 'warning');
+                return;
+            }
+
+            const replacementLine = `const ORIGINAL_LOGO_DATA_URL = '${dataUrl}';`;
+            if (window.location.protocol.startsWith('http')) {
+                try {
+                    const res = await fetch(window.location.href, { cache: 'no-store' });
+                    if (res.ok) {
+                        const source = await res.text();
+                        const pattern = /const\s+ORIGINAL_LOGO_DATA_URL\s*=\s*(['"])[\s\S]*?\1;/;
+                        if (pattern.test(source)) {
+                            const updated = source.replace(pattern, () => replacementLine);
+                            const blob = new Blob([updated], { type: 'text/html;charset=utf-8' });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = 'index.html';
+                            document.body.appendChild(a);
+                            a.click();
+                            a.remove();
+                            URL.revokeObjectURL(url);
+                            showToast('Descargado index.html con tu logo incrustado.', 'success');
+                            return;
+                        }
+                    }
+                } catch (_) {
+                    // Continúa con la alternativa de copiar al portapapeles
+                }
+            }
+
+            if (copyTextToClipboard(replacementLine)) {
+                showToast('Copiada la línea ORIGINAL_LOGO_DATA_URL para pegarla en tu index.html.', 'info');
+            } else {
+                showToast('Descarga el archivo y coloca tu imagen como logo.png junto a index.html.', 'info');
+            }
+        }
+
+        /* =========================================================
+           NOTIFICACIONES TOAST Y MODAL DE CONFIRMACIÓN
+           ========================================================= */
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-700',
+                error: 'bg-rose-600 text-white border-rose-700',
+                info: 'bg-slate-900 text-white border-slate-800',
+                warning: 'bg-amber-600 text-white border-amber-700'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-xl text-sm font-medium shadow-lg border ${colors[type] || colors.info} text-center max-w-full`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+                setTimeout(() => toast.remove(), 260);
+            }, 3200);
+        }
+
+        function openConfirmModal() {
+            const modal = document.getElementById('confirm-modal');
+            const preview = document.getElementById('modal-next-number-preview');
+            if (preview) preview.textContent = getNextNumberAfterClear();
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirm-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        /* =========================================================
+           DATOS FIJOS DE LA ASOCIACIÓN (GUARDADO OPCIONAL LOCAL)
+           ========================================================= */
+
+        const ORG_FIELD_IDS = ['org-name', 'org-address', 'org-city', 'org-cif', 'org-phone', 'org-email', 'org-iban'];
+
+        function loadOrgData() {
+            try {
+                const raw = localStorage.getItem(ORG_STORAGE_KEY);
+                if (!raw) return;
+                const saved = JSON.parse(raw);
+                ORG_FIELD_IDS.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el && typeof saved[id] === 'string' && saved[id].trim() !== '') {
+                        el.value = saved[id];
+                    }
+                });
+            } catch (_) {
+                // Mantiene los valores por defecto del HTML
+            }
+        }
+
+        function saveOrgData() {
+            try {
+                const data = {};
+                ORG_FIELD_IDS.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) data[id] = el.value;
+                });
+                localStorage.setItem(ORG_STORAGE_KEY, JSON.stringify(data));
+            } catch (_) {
+                // Sin almacenamiento persistente disponible
+            }
+        }
+
+        /* =========================================================
+           NAVEGACIÓN ENTRE VISTAS
+           ========================================================= */
+
+        function switchView(view) {
+            const home = document.getElementById('view-home');
+            const budget = document.getElementById('view-budget');
+            if (!home || !budget) return;
+
+            AppState.currentView = view;
+            if (view === 'budget') {
+                home.classList.add('hidden');
+                budget.classList.remove('hidden');
+                budget.classList.add('view-enter');
+                window.scrollTo({ top: 0, behavior: 'auto' });
+            } else {
+                budget.classList.add('hidden');
+                home.classList.remove('hidden');
+                home.classList.add('view-enter');
+                window.scrollTo({ top: 0, behavior: 'auto' });
+            }
+        }
+
+        /* =========================================================
+           GESTIÓN DE FILAS DE LA TABLA Y CÁLCULO AUTOMÁTICO
+           ========================================================= */
+
+        function computeRowTotal(item) {
+            const qty = parseLocaleNumber(item.qty);
+            const price = parseLocaleNumber(item.unitPrice);
+            if (!Number.isFinite(qty) || !Number.isFinite(price)) {
+                return NaN;
+            }
+            return qty * price;
+        }
+
+        function computeGrandTotal() {
+            let sum = 0;
+            let hasAny = false;
+            AppState.items.forEach(item => {
+                const rowTotal = computeRowTotal(item);
+                if (Number.isFinite(rowTotal)) {
+                    sum += rowTotal;
+                    hasAny = true;
+                }
+            });
+            return hasAny ? sum : NaN;
+        }
+
+        function updateTotalsUI() {
+            AppState.items.forEach(item => {
+                const cell = document.getElementById(`total-${item.id}`);
+                if (cell) {
+                    const t = computeRowTotal(item);
+                    cell.textContent = Number.isFinite(t) ? formatEuro(t) : '';
+                }
+            });
+
+            const grandEl = document.getElementById('grand-total-display');
+            if (grandEl) {
+                const g = computeGrandTotal();
+                grandEl.textContent = Number.isFinite(g) ? formatEuro(g) : '';
+            }
+        }
+
+        function renderItemsTable(focusLastQty = false) {
+            const tbody = document.getElementById('items-tbody');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            AppState.items.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.dataset.rowId = item.id;
+
+                const rowTotal = computeRowTotal(item);
+                const rowTotalText = Number.isFinite(rowTotal) ? formatEuro(rowTotal) : '';
+
+                tr.innerHTML = `
+                    <td class="text-center align-top">
+                        <input
+                            type="text"
+                            inputmode="decimal"
+                            data-field="qty"
+                            data-id="${item.id}"
+                            value="${escapeHtml(item.qty)}"
+                            class="doc-input w-full px-1.5 py-1 text-center text-[13px] tabular-nums"
+                            placeholder="1"
+                            autocomplete="off"
+                            aria-label="Cantidad"
+                        >
+                    </td>
+                    <td class="align-top">
+                        <textarea
+                            rows="1"
+                            data-field="description"
+                            data-id="${item.id}"
+                            class="doc-textarea w-full px-2 py-1 text-[13px] leading-snug resize-y"
+                            placeholder="Descripción del servicio o concepto"
+                            aria-label="Descripción"
+                        >${escapeHtml(item.description)}</textarea>
+                    </td>
+                    <td class="text-right align-top">
+                        <input
+                            type="text"
+                            inputmode="decimal"
+                            data-field="unitPrice"
+                            data-id="${item.id}"
+                            value="${escapeHtml(item.unitPrice)}"
+                            class="doc-input w-full px-2 py-1 text-right text-[13px] tabular-nums"
+                            placeholder="0,00"
+                            autocomplete="off"
+                            aria-label="Precio Unitario"
+                        >
+                    </td>
+                    <td class="text-right align-top">
+                        <div class="flex items-center justify-end gap-1 pt-1">
+                            <span id="total-${item.id}" class="font-medium tabular-nums text-[13.5px] whitespace-nowrap">${rowTotalText}</span>
+                            <button
+                                type="button"
+                                data-action="delete"
+                                data-id="${item.id}"
+                                title="Eliminar línea"
+                                aria-label="Eliminar línea"
+                                class="row-delete-btn shrink-0 w-6 h-6 inline-flex items-center justify-center rounded-md text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+                    </td>
+                `;
+
+                tbody.appendChild(tr);
+
+                // Ajuste automático inicial de altura en textarea de descripción
+                const textarea = tr.querySelector('textarea');
+                if (textarea) autoResizeTextarea(textarea);
+            });
+
+            updateTotalsUI();
+
+            if (focusLastQty && AppState.items.length > 0) {
+                const lastId = AppState.items[AppState.items.length - 1].id;
+                const input = tbody.querySelector(`input[data-field="qty"][data-id="${lastId}"]`);
+                if (input) input.focus();
+            }
+        }
+
+        function autoResizeTextarea(el) {
+            el.style.height = 'auto';
+            el.style.height = `${Math.max(32, el.scrollHeight)}px`;
+        }
+
+        function readFormData() {
+            const getVal = id => (document.getElementById(id)?.value || '').trim();
+            return {
+                date: getVal('field-date'),
+                number: getVal('field-number'),
+                orgName: getVal('org-name'),
+                orgAddress: getVal('org-address'),
+                orgCity: getVal('org-city'),
+                orgCif: getVal('org-cif'),
+                orgPhone: getVal('org-phone'),
+                orgEmail: getVal('org-email'),
+                orgIban: getVal('org-iban'),
+                clientName: getVal('client-name'),
+                clientAddress: getVal('client-address'),
+                clientCity: getVal('client-city'),
+                concept: getVal('field-concept'),
+                items: AppState.items.map(item => ({
+                    qty: String(item.qty || '').trim(),
+                    description: String(item.description || '').trim(),
+                    unitPrice: String(item.unitPrice || '').trim(),
+                    parsedUnitPrice: parseLocaleNumber(item.unitPrice),
+                    total: computeRowTotal(item)
+                })),
+                grandTotal: computeGrandTotal()
+            };
+        }
+
+        /* =========================================================
+           CONSTRUCCIÓN DE HOJA ESTÁTICA PARA IMPRESIÓN NATIVA
+           ========================================================= */
+
+        /**
+         * Construye el HTML estático A4 para #print-sheet-mount.
+         * Usa colores hexadecimales explícitos en línea + clases blindadas en @media print
+         * para garantizar que la banda Cantidad | Descripción | Precio Unitario | Total
+         * jamás desaparezca al imprimir ni al guardar en PDF.
+         */
+        function buildStaticSheetHtml() {
+            const d = readFormData();
+            const activeLogoSrc = getActiveLogoImgSrc();
+            const logoHtml = activeLogoSrc
+                ? `<img src="${escapeHtml(activeLogoSrc)}" alt="Txintxarri Txaranga" style="width:112px;height:112px;object-fit:contain;display:block;">`
+                : getFallbackLogoSvgString();
+
+            // Filtra las filas completamente vacías; si todas están vacías, deja 1 fila en blanco para mantener la estructura
+            const nonEmptyItems = d.items.filter(it => it.qty || it.description || it.unitPrice);
+            const rowsToPrint = nonEmptyItems.length > 0
+                ? nonEmptyItems
+                : [{ qty: '', description: '', unitPrice: '', parsedUnitPrice: NaN, total: NaN }];
+
+            const rowsHtml = rowsToPrint.map(it => {
+                const unitPriceStr = Number.isFinite(it.parsedUnitPrice)
+                    ? formatEuro(it.parsedUnitPrice)
+                    : escapeHtml(it.unitPrice);
+                const totalStr = Number.isFinite(it.total) ? formatEuro(it.total) : '';
+
+                return `
+                    <tr>
+                        <td style="width:14%;padding:9px 10px;text-align:center;vertical-align:top;font-size:13px;color:#111827;">${escapeHtml(it.qty)}</td>
+                        <td style="width:46%;padding:9px 10px;text-align:left;vertical-align:top;font-size:13px;color:#111827;white-space:pre-wrap;line-height:1.35;">${escapeHtml(it.description)}</td>
+                        <td style="width:20%;padding:9px 10px;text-align:right;vertical-align:top;font-size:13px;color:#111827;white-space:nowrap;">${unitPriceStr}</td>
+                        <td style="width:20%;padding:9px 12px;text-align:right;vertical-align:top;font-size:13px;color:#111827;white-space:nowrap;">${totalStr}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            const grandTotalStr = Number.isFinite(d.grandTotal) ? formatEuro(d.grandTotal) : '';
+
+            return `
+                <div class="pdf-export-sheet" style="width:100%;background:#FFFFFF;color:#111827;font-family:'Inter',system-ui,sans-serif;display:block;">
+                    <!-- 1. Título principal -->
+                    <div style="text-align:center;margin-bottom:24px;">
+                        <h2 style="margin:0;font-size:21px;font-weight:800;letter-spacing:0.04em;color:#2E70B8;text-transform:uppercase;">
+                            PRESUPUESTO - TXINTXARRI TXARANGA
+                        </h2>
+                    </div>
+
+                    <!-- 2. Cabecera: Logotipo a la izquierda y metadatos a la derecha (usando tabla para máxima fiabilidad en print) -->
+                    <table style="width:100%;border-collapse:collapse;margin-bottom:24px;table-layout:fixed;">
+                        <tr>
+                            <td style="vertical-align:top;width:54%;padding:0;">
+                                <div style="width:112px;height:112px;">${logoHtml}</div>
+                            </td>
+                            <td style="vertical-align:top;width:46%;padding:0;">
+                                <table class="print-meta-table" style="width:100%;border-collapse:separate;border-spacing:0 4px;font-size:13px;">
+                                    <tr>
+                                        <th style="background-color:#A6C4F0;color:#111827;font-weight:700;text-align:left;padding:6px 10px;width:48%;">Fecha:</th>
+                                        <td style="background-color:#A6C4F0;color:#111827;font-weight:700;text-align:right;padding:6px 10px;">${escapeHtml(d.date)}</td>
+                                    </tr>
+                                    <tr>
+                                        <th style="background-color:#A6C4F0;color:#111827;font-weight:700;text-align:left;padding:6px 10px;">Nº Presupuesto:</th>
+                                        <td style="background-color:#A6C4F0;color:#111827;font-weight:700;text-align:right;padding:6px 10px;">${escapeHtml(d.number)}</td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                    </table>
+
+                    <!-- 3. Banda azul de Txintxarri Txaranga / Cliente -->
+                    <table class="print-band" style="width:100%;border-collapse:separate;border-spacing:0;background-color:#A6C4F0;margin-bottom:10px;table-layout:fixed;">
+                        <tr>
+                            <td style="width:58%;background-color:#A6C4F0;color:#111827;font-size:13.5px;font-weight:700;padding:7px 10px;border:0.5px solid #A6C4F0;">
+                                ${escapeHtml(d.orgName)}
+                            </td>
+                            <td style="width:42%;background-color:#A6C4F0;color:#111827;font-size:13.5px;font-weight:700;padding:7px 10px;border:0.5px solid #A6C4F0;">
+                                Cliente: ${escapeHtml(d.clientName)}
+                            </td>
+                        </tr>
+                    </table>
+
+                    <!-- 4. Datos fiscales y dirección del cliente -->
+                    <table style="width:100%;border-collapse:collapse;margin-bottom:24px;font-size:13px;line-height:1.45;color:#111827;table-layout:fixed;">
+                        <tr>
+                            <td style="width:58%;vertical-align:top;padding:0 12px 0 4px;">
+                                <div>${escapeHtml(d.orgAddress)}</div>
+                                <div>${escapeHtml(d.orgCity)}</div>
+                                <div>CIF: ${escapeHtml(d.orgCif)}</div>
+                                <div>Teléfono: ${escapeHtml(d.orgPhone)}</div>
+                                <div>Email: ${escapeHtml(d.orgEmail)}</div>
+                            </td>
+                            <td style="width:42%;vertical-align:top;padding:0 4px 0 10px;">
+                                <div>${escapeHtml(d.clientAddress)}</div>
+                                <div>${escapeHtml(d.clientCity)}</div>
+                            </td>
+                        </tr>
+                    </table>
+
+                    <!-- 5. Bloque Concepto -->
+                    <table style="width:100%;border-collapse:collapse;margin-bottom:24px;table-layout:fixed;">
+                        <tr>
+                            <td class="print-band" style="width:116px;vertical-align:top;background-color:#A6C4F0;color:#111827;font-size:13px;font-weight:700;padding:7px 14px;border:0.5px solid #A6C4F0;">
+                                Concepto:
+                            </td>
+                            <td style="width:14px;padding:0;"></td>
+                            <td style="vertical-align:top;font-size:13.5px;font-weight:700;color:#111827;padding:6px 2px;line-height:1.35;white-space:pre-wrap;">${escapeHtml(d.concept)}</td>
+                        </tr>
+                    </table>
+
+                    <!-- 6. Tabla principal de partidas con cabecera blindada -->
+                    <table class="print-quote-table" style="width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;margin-bottom:28px;">
+                        <thead style="display:table-header-group;background-color:#A6C4F0;">
+                            <tr style="background-color:#A6C4F0;">
+                                <th style="width:14%;background-color:#A6C4F0;color:#111827;font-weight:700;font-size:13px;padding:9px 10px;text-align:center;border:0.5px solid #A6C4F0;">Cantidad</th>
+                                <th style="width:46%;background-color:#A6C4F0;color:#111827;font-weight:700;font-size:13px;padding:9px 10px;text-align:left;border:0.5px solid #A6C4F0;">Descripción</th>
+                                <th style="width:20%;background-color:#A6C4F0;color:#111827;font-weight:700;font-size:13px;padding:9px 10px;text-align:right;border:0.5px solid #A6C4F0;">Precio Unitario</th>
+                                <th style="width:20%;background-color:#A6C4F0;color:#111827;font-weight:700;font-size:13px;padding:9px 12px;text-align:right;border:0.5px solid #A6C4F0;">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rowsHtml}
+                        </tbody>
+                        <tfoot style="display:table-row-group;background-color:#A6C4F0;">
+                            <tr style="background-color:#A6C4F0;">
+                                <td colspan="2" style="background-color:#A6C4F0;padding:9px 10px;border:0.5px solid #A6C4F0;"></td>
+                                <td style="background-color:#A6C4F0;color:#111827;font-weight:700;font-size:13.5px;padding:9px 10px;text-align:right;letter-spacing:0.02em;border:0.5px solid #A6C4F0;">TOTAL</td>
+                                <td style="background-color:#A6C4F0;color:#111827;font-weight:700;font-size:13.5px;padding:9px 12px;text-align:right;white-space:nowrap;border:0.5px solid #A6C4F0;">${grandTotalStr}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+
+                    <!-- 7. Recuadro Cuenta Corriente e IBAN -->
+                    <div class="print-iban-box" style="width:320px;background-color:#CFE2F3;border:1px solid #7D8FA3;padding:14px 16px;color:#111827;margin-top:24px;">
+                        <p style="margin:0 0 8px 0;font-size:13px;font-weight:700;text-transform:uppercase;text-decoration:underline;text-underline-offset:2px;">
+                            CUENTA CORRIENTE
+                        </p>
+                        <p style="margin:0;font-size:13px;color:#111827;">
+                            IBAN: ${escapeHtml(d.orgIban)}
+                        </p>
+                    </div>
+                </div>
+            `;
+        }
+
+        function mountPrintSheet() {
+            const mount = document.getElementById('print-sheet-mount');
+            if (!mount) return;
+            mount.innerHTML = buildStaticSheetHtml();
+            mount.classList.remove('hidden');
+        }
+
+        function unmountPrintSheet() {
+            const mount = document.getElementById('print-sheet-mount');
+            if (!mount) return;
+            mount.classList.add('hidden');
+            mount.innerHTML = '';
+        }
+
+        /** Prepara la hoja de impresión y abre el diálogo nativo del navegador. */
+        function handlePrint() {
+            if (AppState.currentView !== 'budget') {
+                switchView('budget');
+            }
+            AppState.originalDocTitle = document.title;
+            document.title = getCleanFilenameBase();
+            mountPrintSheet();
+
+            // Llamada directa dentro del gesto del usuario para máxima compatibilidad en Safari/Chrome
+            window.print();
+        }
+
+        /* =========================================================
+           GENERACIÓN VECTORIAL DEL PDF CON jsPDF
+           ========================================================= */
+
+        async function handleDownloadPdf() {
+            const btn = document.getElementById('btn-download-pdf');
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+                showToast('No se cargó la librería jsPDF. Usa el botón Imprimir -> Guardar como PDF.', 'error');
+                return;
+            }
+
+            if (btn) btn.disabled = true;
+
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({
+                    orientation: 'portrait',
+                    unit: 'mm',
+                    format: 'a4',
+                    compress: true
+                });
+
+                const d = readFormData();
+                const pageW = 210;
+                const pageH = 297;
+                const marginX = 13;
+                const contentW = pageW - marginX * 2; // 184mm
+                let y = 16;
+
+                // Paleta fiel al documento oficial
+                const cTitle = [46, 112, 184];   // #2E70B8
+                const cBand = [166, 196, 240];   // #A6C4F0
+                const cBox = [207, 226, 243];    // #CFE2F3
+                const cBorder = [125, 143, 163]; // #7D8FA3
+                const cText = [17, 24, 39];      // #111827
+
+                // 1. Título centrado
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(16);
+                doc.setTextColor(...cTitle);
+                doc.text('PRESUPUESTO - TXINTXARRI TXARANGA', pageW / 2, y, { align: 'center' });
+                y += 10;
+
+                // 2. Logotipo izquierda + Tabla Fecha / Nº Presupuesto derecha
+                const logoPng = await getLogoPngDataUrl();
+                if (logoPng) {
+                    const imgFormat = logoPng.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG';
+                    let drawW = 30;
+                    let drawH = 30;
+                    let drawX = marginX;
+                    let drawY = y;
+                    try {
+                        const props = doc.getImageProperties(logoPng);
+                        if (props && props.width > 0 && props.height > 0) {
+                            const scale = Math.min(30 / props.width, 30 / props.height);
+                            drawW = props.width * scale;
+                            drawH = props.height * scale;
+                            drawX = marginX + (30 - drawW) / 2;
+                            drawY = y + (30 - drawH) / 2;
+                        }
+                    } catch (_) {
+                        // Mantiene 30x30 si no se pueden leer las dimensiones
+                    }
+                    doc.addImage(logoPng, imgFormat, drawX, drawY, drawW, drawH);
+                }
+
+                const metaW = 76;
+                const metaX = pageW - marginX - metaW;
+                const metaRowH = 7.6;
+
+                doc.setFillColor(...cBand);
+                doc.rect(metaX, y + 1, metaW, metaRowH, 'F');
+                doc.rect(metaX, y + 1 + metaRowH + 1.4, metaW, metaRowH, 'F');
+
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(9.8);
+                doc.setTextColor(...cText);
+                doc.text('Fecha:', metaX + 3, y + 6.1);
+                doc.text(d.date, metaX + metaW - 3, y + 6.1, { align: 'right' });
+
+                const yRow2 = y + 1 + metaRowH + 1.4;
+                doc.text('Nº Presupuesto:', metaX + 3, yRow2 + 5.1);
+                doc.text(d.number, metaX + metaW - 3, yRow2 + 5.1, { align: 'right' });
+
+                y += 37;
+
+                // 3. Banda azul Asociación / Cliente
+                doc.setFillColor(...cBand);
+                doc.rect(marginX, y, contentW, 8, 'F');
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(10.2);
+                doc.setTextColor(...cText);
+                const colClientX = marginX + contentW * 0.58;
+                doc.text(d.orgName, marginX + 3, y + 5.4);
+                doc.text(`Cliente: ${d.clientName}`, colClientX, y + 5.4);
+                y += 12.5;
+
+                // 4. Datos fiscales y dirección del cliente
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(9.6);
+                const orgLines = [
+                    d.orgAddress,
+                    d.orgCity,
+                    `CIF: ${d.orgCif}`,
+                    `Teléfono: ${d.orgPhone}`,
+                    `Email: ${d.orgEmail}`
+                ];
+                let leftY = y;
+                orgLines.forEach(line => {
+                    if (line) {
+                        doc.text(line, marginX + 1.5, leftY);
+                        leftY += 4.7;
+                    }
+                });
+
+                let rightY = y;
+                const clientAddrLines = doc.splitTextToSize(d.clientAddress, contentW * 0.40);
+                const clientCityLines = doc.splitTextToSize(d.clientCity, contentW * 0.40);
+                [...clientAddrLines, ...clientCityLines].forEach(line => {
+                    if (line) {
+                        doc.text(line, colClientX, rightY);
+                        rightY += 4.7;
+                    }
+                });
+
+                y = Math.max(leftY, rightY) + 6;
+
+                // 5. Bloque Concepto
+                const conceptLabelW = 31;
+                doc.setFillColor(...cBand);
+                doc.rect(marginX, y, conceptLabelW, 8, 'F');
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(9.8);
+                doc.setTextColor(...cText);
+                doc.text('Concepto:', marginX + 4, y + 5.3);
+
+                const conceptX = marginX + conceptLabelW + 4.5;
+                const conceptMaxW = contentW - conceptLabelW - 4.5;
+                const conceptLines = d.concept ? doc.splitTextToSize(d.concept, conceptMaxW) : [];
+                let conceptY = y + 5.3;
+                conceptLines.forEach(line => {
+                    doc.text(line, conceptX, conceptY);
+                    conceptY += 4.9;
+                });
+
+                y = Math.max(y + 13, conceptY + 6);
+
+                // 6. Tabla de partidas
+                const wQty = contentW * 0.14;
+                const wDesc = contentW * 0.46;
+                const wUnit = contentW * 0.20;
+                const wTot = contentW * 0.20;
+                const xQtyCenter = marginX + wQty / 2;
+                const xDesc = marginX + wQty + 2;
+                const xUnitRight = marginX + wQty + wDesc + wUnit - 2;
+                const xTotRight = marginX + contentW - 3;
+
+                const drawTableHeader = topY => {
+                    doc.setFillColor(...cBand);
+                    doc.rect(marginX, topY, contentW, 8.6, 'F');
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(9.8);
+                    doc.setTextColor(...cText);
+                    doc.text('Cantidad', xQtyCenter, topY + 5.7, { align: 'center' });
+                    doc.text('Descripción', xDesc, topY + 5.7);
+                    doc.text('Precio Unitario', xUnitRight, topY + 5.7, { align: 'right' });
+                    doc.text('Total', xTotRight, topY + 5.7, { align: 'right' });
+                    return topY + 8.6;
+                };
+
+                y = drawTableHeader(y);
+
+                const nonEmptyItems = d.items.filter(it => it.qty || it.description || it.unitPrice);
+                const rowsToDraw = nonEmptyItems.length > 0
+                    ? nonEmptyItems
+                    : [{ qty: '', description: '', unitPrice: '', parsedUnitPrice: NaN, total: NaN }];
+
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(9.7);
+
+                rowsToDraw.forEach(it => {
+                    const descLines = it.description ? doc.splitTextToSize(it.description, wDesc - 4) : [''];
+                    const rowH = Math.max(8, descLines.length * 4.8 + 3.2);
+
+                    // Salto de página automático repitiendo la banda de cabecera
+                    if (y + rowH > pageH - 42) {
+                        doc.addPage();
+                        y = 18;
+                        y = drawTableHeader(y);
+                        doc.setFont('helvetica', 'normal');
+                        doc.setFontSize(9.7);
+                    }
+
+                    const textY = y + 5.2;
+                    if (it.qty) doc.text(it.qty, xQtyCenter, textY, { align: 'center' });
+                    descLines.forEach((line, idx) => {
+                        if (line) doc.text(line, xDesc, textY + idx * 4.8);
+                    });
+
+                    const unitStr = Number.isFinite(it.parsedUnitPrice) ? formatEuro(it.parsedUnitPrice) : it.unitPrice;
+                    if (unitStr) doc.text(unitStr, xUnitRight, textY, { align: 'right' });
+
+                    const totStr = Number.isFinite(it.total) ? formatEuro(it.total) : '';
+                    if (totStr) doc.text(totStr, xTotRight, textY, { align: 'right' });
+
+                    y += rowH;
+                });
+
+                // Fila TOTAL
+                doc.setFillColor(...cBand);
+                doc.rect(marginX, y, contentW, 8.8, 'F');
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(10.2);
+                doc.setTextColor(...cText);
+                doc.text('TOTAL', xUnitRight, y + 5.8, { align: 'right' });
+                if (Number.isFinite(d.grandTotal)) {
+                    doc.text(formatEuro(d.grandTotal), xTotRight, y + 5.8, { align: 'right' });
+                }
+                y += 19;
+
+                // 7. Recuadro Cuenta Corriente e IBAN
+                const boxW = 84;
+                const boxH = 22;
+                if (y + boxH > pageH - 14) {
+                    doc.addPage();
+                    y = 20;
+                }
+                doc.setFillColor(...cBox);
+                doc.setDrawColor(...cBorder);
+                doc.setLineWidth(0.35);
+                doc.rect(marginX, y, boxW, boxH, 'FD');
+
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(9.8);
+                doc.setTextColor(...cText);
+                doc.text('CUENTA CORRIENTE', marginX + 4.5, y + 7.2);
+                const titleWidth = doc.getTextWidth('CUENTA CORRIENTE');
+                doc.setDrawColor(...cText);
+                doc.setLineWidth(0.3);
+                doc.line(marginX + 4.5, y + 8.1, marginX + 4.5 + titleWidth, y + 8.1);
+
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(9.6);
+                doc.text(`IBAN: ${d.orgIban}`, marginX + 4.5, y + 15.2);
+
+                const filename = `${getCleanFilenameBase()}.pdf`;
+                doc.save(filename);
+
+                commitCurrentNumberAsUsed();
+                showToast(`PDF descargado: ${filename}`, 'success');
+            } catch (err) {
+                console.error('Error al generar PDF:', err);
+                showToast('Hubo un error al generar el PDF. Prueba con el botón Imprimir.', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        /* =========================================================
+           INICIALIZACIÓN Y EVENTOS
+           ========================================================= */
+
+        function clearBudgetForm() {
+            document.getElementById('field-date').value = '';
+            document.getElementById('client-name').value = '';
+            document.getElementById('client-address').value = '';
+            document.getElementById('client-city').value = '';
+            document.getElementById('field-concept').value = '';
+
+            commitCurrentNumberAsUsed();
+            applyNextBudgetNumber(false);
+
+            AppState.items = [{ id: createRowId(), qty: '', description: '', unitPrice: '' }];
+            renderItemsTable(false);
+            showToast('Presupuesto listo para empezar de cero.', 'info');
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderLogoIntoSlots();
+            probeLocalLogoFile();
+            loadOrgData();
+            applyNextBudgetNumber(false);
+            renderItemsTable(false);
+
+            // Navegación
+            document.getElementById('btn-go-budgets')?.addEventListener('click', () => switchView('budget'));
+            document.getElementById('btn-back-home')?.addEventListener('click', () => switchView('home'));
+
+            // Fecha de hoy
+            document.getElementById('btn-fill-today')?.addEventListener('click', () => {
+                document.getElementById('field-date').value = getTodayFormatted();
+            });
+
+            // Control manual / automático de número de presupuesto
+            const numberInput = document.getElementById('field-number');
+            numberInput?.addEventListener('input', () => {
+                const seq = loadSequenceState();
+                const expected = formatBudgetNumber(seq.year, seq.nextNum);
+                updateAutoBadge(numberInput.value.trim() === expected);
+                updateFilenamePreview();
+            });
+
+            document.getElementById('btn-next-number')?.addEventListener('click', () => {
+                const next = applyNextBudgetNumber(true);
+                showToast(`Número actualizado a ${next}`, 'info');
+            });
+
+            // Bloqueo/desbloqueo de datos fijos de la asociación
+            const btnOrgEdit = document.getElementById('btn-toggle-org-edit');
+            const orgBanner = document.getElementById('org-edit-banner');
+            btnOrgEdit?.addEventListener('click', () => {
+                AppState.orgEditMode = !AppState.orgEditMode;
+                ORG_FIELD_IDS.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.readOnly = !AppState.orgEditMode;
+                });
+                if (AppState.orgEditMode) {
+                    orgBanner?.classList.remove('hidden');
+                    btnOrgEdit.classList.add('border-amber-300', 'bg-amber-50', 'text-amber-800');
+                    showToast('Datos fijos desbloqueados. Se guardarán automáticamente.', 'warning');
+                } else {
+                    orgBanner?.classList.add('hidden');
+                    btnOrgEdit.classList.remove('border-amber-300', 'bg-amber-50', 'text-amber-800');
+                    saveOrgData();
+                    showToast('Datos fijos bloqueados y guardados.', 'success');
+                }
+            });
+
+            ORG_FIELD_IDS.forEach(id => {
+                document.getElementById(id)?.addEventListener('input', saveOrgData);
+            });
+
+            // Añadir línea
+            document.getElementById('btn-add-row')?.addEventListener('click', () => {
+                AppState.items.push({ id: createRowId(), qty: '', description: '', unitPrice: '' });
+                renderItemsTable(true);
+            });
+
+            // Delegación de eventos dentro de la tabla de partidas (sin perder el foco al escribir)
+            const tbody = document.getElementById('items-tbody');
+            tbody?.addEventListener('input', event => {
+                const target = event.target;
+                const rowId = target.dataset?.id;
+                const field = target.dataset?.field;
+                if (!rowId || !field) return;
+
+                const item = AppState.items.find(it => it.id === rowId);
+                if (!item) return;
+
+                item[field] = target.value;
+                if (target.tagName === 'TEXTAREA') {
+                    autoResizeTextarea(target);
+                }
+                updateTotalsUI();
+            });
+
+            tbody?.addEventListener('click', event => {
+                const deleteBtn = event.target.closest('button[data-action="delete"]');
+                if (!deleteBtn) return;
+
+                const rowId = deleteBtn.dataset.id;
+                if (AppState.items.length <= 1) {
+                    AppState.items[0] = { id: createRowId(), qty: '', description: '', unitPrice: '' };
+                } else {
+                    AppState.items = AppState.items.filter(it => it.id !== rowId);
+                }
+                renderItemsTable(false);
+            });
+
+            // Modal limpiar formulario
+            document.getElementById('btn-clear-form')?.addEventListener('click', openConfirmModal);
+            document.getElementById('modal-cancel')?.addEventListener('click', closeConfirmModal);
+            document.getElementById('modal-confirm')?.addEventListener('click', () => {
+                closeConfirmModal();
+                clearBudgetForm();
+            });
+            document.getElementById('confirm-modal')?.addEventListener('click', event => {
+                if (event.target.id === 'confirm-modal') closeConfirmModal();
+            });
+
+            // Modal gestión de logotipo
+            document.getElementById('btn-logo-menu')?.addEventListener('click', openLogoModal);
+            document.getElementById('logo-modal-close')?.addEventListener('click', closeLogoModal);
+            document.getElementById('logo-modal')?.addEventListener('click', event => {
+                if (event.target.id === 'logo-modal') closeLogoModal();
+            });
+            document.getElementById('btn-upload-logo')?.addEventListener('click', () => {
+                document.getElementById('logo-file-input')?.click();
+            });
+            document.getElementById('logo-file-input')?.addEventListener('change', event => {
+                const file = event.target.files?.[0];
+                if (file) handleLogoFileUpload(file);
+                event.target.value = '';
+            });
+            document.getElementById('btn-export-html-logo')?.addEventListener('click', exportHtmlWithLogo);
+            document.getElementById('btn-copy-logo-const')?.addEventListener('click', copyLogoConstLine);
+            document.getElementById('btn-reset-logo')?.addEventListener('click', resetCustomLogo);
+
+            document.addEventListener('keydown', event => {
+                if (event.key === 'Escape') {
+                    closeConfirmModal();
+                    closeLogoModal();
+                }
+            });
+
+            // Botones Imprimir y Descargar PDF
+            document.getElementById('btn-print')?.addEventListener('click', handlePrint);
+            document.getElementById('btn-download-pdf')?.addEventListener('click', handleDownloadPdf);
+
+            // Soporte también para Ctrl+P / Cmd+P directo desde el teclado
+            window.addEventListener('beforeprint', () => {
+                if (AppState.currentView === 'budget') {
+                    mountPrintSheet();
+                }
+            });
+            window.addEventListener('afterprint', () => {
+                document.title = AppState.originalDocTitle;
+                unmountPrintSheet();
+            });
+        });
+    </script>
+</body>
+</html>
